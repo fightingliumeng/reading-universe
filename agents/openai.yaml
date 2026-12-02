@@ -1,0 +1,4 @@
+interface:
+  display_name: "Reading Universe"
+  short_description: "从微信读书生成本地阅读总览与可导出的个人阅读墙报告工具"
+  default_prompt: "用 $reading-universe 从我的微信读书生成本地阅读报告。"
