@@ -35,7 +35,7 @@ function storeValues(key,values) {
   try { localStorage.setItem(key,JSON.stringify([...values])); } catch {}
 }
 const activeRecommendations=()=>selectRecommendations(preferred,reserve,new Set([...known,...readTitles]));
-const palettes={'文学小说':'#537760','人文历史':'#9a7858','心理学':'#817193','科学技术':'#557c8a','商业经济':'#9f655c','个人成长':'#756f49','导入书籍':'#758c81','公众号':'#68869f'};
+const palettes={'文学小说':'#537760','人文历史':'#9a7858','心理学':'#817193','科学技术':'#557c8a','商业经济':'#9f655c','个人成长':'#756f49','导入书籍':'#758c81','公众号':'#68869f','艺术设计':'#b3715d','教育学习':'#b08a54','医学健康':'#629381','地理':'#57778b','社会纪实':'#79666f','期刊杂志':'#8c9670'};
 const categoryColors=['#678275','#937f7b','#7a8d5f','#9a7958','#657a92','#876c82'];
 const statuses=[['queued','未开始'],['reading','阅读中'],['soon','即将读完'],['finished','已读完']];
 const trendModes=[['time','时长'],['books','书籍'],['finished','读完'],['days','天数']];

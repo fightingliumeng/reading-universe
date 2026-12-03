@@ -4,7 +4,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { demoData } from '../assets/demo-data.mjs';
+import { demoWithCovers } from '../assets/demo-data.mjs';
 import { derivedProfile, evidenceForAgent, recommendationReserve, validatedProfile } from './intelligence.mjs';
 import { collect, recheckUnconfirmedShelf } from './weread.mjs';
 import { applyLocalCategories, dateFormatter } from './analytics.mjs';
@@ -103,7 +103,7 @@ async function main() {
   await mkdir(output,{mode:0o700,recursive:true});
   const snapshot=path.join(output,'snapshot.json');
   if(mode==='demo'){
-    const data=demoData();
+    const data=await demoWithCovers();
     await report(data,output,derivedProfile(data));
     return;
   }

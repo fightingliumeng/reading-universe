@@ -10,7 +10,7 @@
 
 ![Reading Universe 阅读墙实际界面，使用模拟数据](docs/reading-wall.png)
 
-两张图均为实际界面截图，使用内置模拟数据。
+两张图均为实际界面截图，使用内置模拟数据。示例的阅读时间、进度和笔记是模拟的，书封使用[公开书目缩略图](assets/demo-covers/sources.json)。图书封面用于识别书目，版权归原权利人。
 
 ## 安装 Skill
 
@@ -80,4 +80,4 @@ node scripts/preview.mjs                            # 仅监听本机 127.0.0.1:
 node --test
 ```
 
-代码使用 [MIT License](LICENSE)。
+代码使用 [MIT License](LICENSE)。示例书封可在本地报告中离线显示。

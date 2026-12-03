@@ -1,5 +1,7 @@
+import { readFile } from 'node:fs/promises';
+
 const titles = [
-  ['额尔古纳河右岸','迟子建','文学小说',100,'#244d43'],['人间草木','汪曾祺','文学小说',92,'#657447'],
+  ['生活在低处','胡安焉','社会纪实',100,'#244d43'],['人间草木','汪曾祺','文学小说',92,'#657447'],
   ['长安的荔枝','马伯庸','文学小说',100,'#9b503d'],['万历十五年','黄仁宇','人文历史',100,'#706148'],
   ['乡土中国','费孝通','人文历史',84,'#62664d'],['置身事内','兰小欢','商业经济',62,'#806240'],
   ['思考，快与慢','丹尼尔·卡尼曼','心理学',51,'#344e68'],['被讨厌的勇气','岸见一郎、古贺史健','心理学',100,'#8e5c4a'],
@@ -7,7 +9,14 @@ const titles = [
   ['纳瓦尔宝典','埃里克·乔根森','个人成长',40,'#8c6459'],['山茶文具店','小川糸','文学小说',100,'#527351'],
   ['毫无意义的工作','大卫·格雷伯','商业经济',35,'#594655'],['也许你该找个人聊聊','洛莉·戈特利布','心理学',69,'#9f6b6a'],
   ['瓦尔登湖','亨利·戴维·梭罗','文学小说',0,'#427e67'],['有限与无限的游戏','詹姆斯·卡斯','个人成长',0,'#776241'],
-  ['本地阅读札记','未知作者','未分类',100,'#685c80','CB_demo'],['城市观察通讯','城市观察','未分类',86,'#52758b','MP_demo']
+  ['本地阅读札记','未知作者','未分类',100,'#685c80','CB_demo'],['城市观察通讯','城市观察','未分类',86,'#52758b','MP_demo'],
+  ['用故事点亮设计','安娜·达尔斯托姆','艺术设计',100,'#806240'],
+  ['如何阅读一本书：好方法比努力更重要','叶圣陶、朱自清','教育学习',100,'#4e6679'],
+  ['我们为什么要睡觉？','马修·沃克','医学健康',100,'#646080'],
+  ['中国国家地理百科全书：四川、贵州、云南、西藏','张妙弟','地理',100,'#527351'],
+  ['掌控习惯','詹姆斯·克利尔','个人成长',100,'#8e5c4a'],
+  ['穷查理宝典','彼得·考夫曼','商业经济',100,'#716048'],
+  ['财经（2026年第8期）','财经','期刊杂志',100,'#4f606e']
 ];
 
 export function demoData() {
@@ -18,14 +27,14 @@ export function demoData() {
   for (const year of years) {
     for (let month=1;month<=12;month++) {
       const max=new Date(Date.UTC(year,month,0)).getUTCDate();
-      const pool=year===2025?[0,2,3,7,9,11,13]:[1,4,5,6,8,10,12,13,3,11,7];
+      const pool=year===2025?[0,2,3,7,9,11,13]:[0,1,2,3,4,5,6,7,8,9,10,11,12,13,18,19,20,21,22,23,24];
       for (let date=1;date<=max;date++) {
         const key=[year,month,date].map(n=>String(n).padStart(2,'0')).join('-');
         if (key>generatedAt) break;
         const seed=date*31+month*23+year*7;
         daily[key]=0;
         if (seed%9<4) continue;
-        const index=(month+Math.floor(date/9))%pool.length;
+        const index=((year===2025?month:2*month-2)+Math.floor(date/9))%pool.length;
         const book=books[pool[index]];
         const seconds=(12+seed%68)*60;
         daily[key]=seconds;
@@ -51,4 +60,17 @@ export function demoData() {
     book.readingTime=reads.reduce((a,b)=>a+b.seconds,0);
   }
   return {source:'demo',generatedAt,years,name:'林间读者',books,sessions,notes,daily,monthTimes:{},aggregates:{},coverage:{partialBooks:false,notesComplete:true,checkedBooks:books.length,noteBooksLoaded:books.length,missingMonths:[]}};
+}
+
+export async function demoWithCovers() {
+  const data=demoData();
+  const sources=JSON.parse(await readFile(new URL('./demo-covers/sources.json',import.meta.url),'utf8'));
+  await Promise.all(data.books.map(async book=>{
+    const source=sources[book.id];
+    if(!source)return;
+    const image=await readFile(new URL('./demo-covers/'+book.id+'.jpg',import.meta.url));
+    book.cover='data:image/jpeg;base64,'+image.toString('base64');
+    book.url=source.details;
+  }));
+  return data;
 }

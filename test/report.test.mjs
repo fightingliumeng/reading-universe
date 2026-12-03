@@ -8,7 +8,7 @@ import test from 'node:test';
 import { applyLocalCategories, bookCategory, completedForWall, day, normalizeCategory, selectRecommendations, shelfState, shelfTimeline, sortCategories, summarize, titleKey } from '../scripts/analytics.mjs';
 import { evidenceForAgent, recommendationsCatalog, validatedProfile } from '../scripts/intelligence.mjs';
 import { shelfProgressPatch } from '../scripts/weread.mjs';
-import { demoData } from '../assets/demo-data.mjs';
+import { demoData, demoWithCovers } from '../assets/demo-data.mjs';
 
 const run = promisify(execFile);
 const makeData=()=>demoData();
@@ -150,4 +150,18 @@ test('clean installation builds a standalone demo without credentials', async()=
   } finally {
     await rm(output,{recursive:true});
   }
+});
+
+test('the offline demo includes real thumbnails and varied completed genres', async()=>{
+  const data=await demoWithCovers();
+  const publishedBooks=data.books.filter(book=>book.id.startsWith('demo-'));
+  assert.ok(publishedBooks.length>=20);
+  for(const book of publishedBooks){
+    const bytes=Buffer.from(book.cover.split(',')[1],'base64');
+    assert.equal(bytes.subarray(0,3).toString('hex'),'ffd8ff');
+    assert.match(book.url,/^https:\/\/weread\.qq\.com\//);
+  }
+  const latestYear=String(data.years.at(-1));
+  assert.ok(summarize(data,latestYear).categories.length>=12);
+  assert.ok(new Set(completedForWall(data,latestYear).books.map(bookCategory)).size>=9);
 });
