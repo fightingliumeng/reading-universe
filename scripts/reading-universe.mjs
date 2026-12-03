@@ -74,10 +74,11 @@ async function readAvatar(file) {
 }
 
 async function report(data,output,profile) {
-  const [template,css,analytics,client]=await Promise.all([
-    asset('report.html'),asset('report.css'),readFile(new URL('./analytics.mjs',import.meta.url),'utf8'),asset('report.mjs')
+  const [template,css,analytics,clock,client]=await Promise.all([
+    asset('report.html'),asset('report.css'),readFile(new URL('./analytics.mjs',import.meta.url),'utf8'),
+    readFile(new URL('./time-reading.mjs',import.meta.url),'utf8'),asset('report.mjs')
   ]);
-  const application=analytics.replace(/^export /gm,'')+'\n'+client;
+  const application=[analytics,clock,client].map(source=>source.replace(/^import [^\n]+\n/gm,'').replace(/^export /gm,'')).join('\n');
   const reserve=recommendationReserve(data);
   const insert={CSS:css,DATA:json({...data,profile,recommendationReserve:reserve}),JS:application};
   const html=template.replace(/__READING_UNIVERSE_(CSS|DATA|JS)__/g,(_,section)=>insert[section]);

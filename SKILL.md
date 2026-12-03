@@ -1,6 +1,6 @@
 ---
 name: reading-universe
-description: Generate or refresh a local Reading Universe dashboard and shareable reading wall from the current user's WeChat Reading account, or generate a clearly labeled mock report for a demo. Use for personal reading calendars, bookshelf progress, reading profiles, book recommendations, and PNG reading walls.
+description: Generate or refresh a local Reading Universe dashboard and shareable reading wall from the current user's WeChat Reading account, or generate a labeled mock report for a demo. Use for reading calendars, time-of-day reading and notes, bookshelf progress, profiles, recommendations, and PNG reading walls.
 ---
 
 # Reading Universe
@@ -13,3 +13,5 @@ Generate a portable report with two pages: 阅读总览 and 阅读墙. Resolve c
 4. Return the local HTML path and relevant coverage limits. If the file link will not open, run `node scripts/preview.mjs` and provide the matching local URL, `http://127.0.0.1:8765/demo` or `http://127.0.0.1:8765/personal`. For a PNG, open 阅读墙, choose the time range and modules, then use 预览导出 to copy or download the image. Refresh with another `sync` and regenerate the profile from the new evidence.
 
 Keep personal reports and credentials in the user's environment. Keep the report's unavailable or partial data labels. Avoid inferring missing history from the current bookshelf, inserting real account data into samples, or uploading reports for the user.
+
+In 时段阅读, a timestamp on a book comes from the user's saved note or highlight, not from a continuous reading session. Hourly totals may be available only for all history; don't present them as totals for the selected year or month. The stories are local and excluded from 阅读墙 and its PNG.

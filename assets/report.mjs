@@ -35,6 +35,8 @@ function storeValues(key,values) {
   try { localStorage.setItem(key,JSON.stringify([...values])); } catch {}
 }
 const activeRecommendations=()=>selectRecommendations(preferred,reserve,new Set([...known,...readTitles]));
+const timeReadingCache=new Map();
+const timeReadingState=new Map();
 const palettes={'文学小说':'#537760','人文历史':'#9a7858','心理学':'#817193','科学技术':'#557c8a','商业经济':'#9f655c','个人成长':'#756f49','导入书籍':'#758c81','公众号':'#68869f','艺术设计':'#b3715d','教育学习':'#b08a54','医学健康':'#629381','地理':'#57778b','社会纪实':'#79666f','期刊杂志':'#8c9670'};
 const categoryColors=['#678275','#937f7b','#7a8d5f','#9a7958','#657a92','#876c82'];
 const statuses=[['queued','未开始'],['reading','阅读中'],['soon','即将读完'],['finished','已读完']];
@@ -211,11 +213,60 @@ function recs(interactive=false) {
   return '<div class="recs">'+list.map(rec=>'<div class="rec"><small>'+esc(rec.direction)+'</small><b>《'+esc(rec.title)+'》</b><small>'+esc(rec.author)+'</small><p>'+esc(rec.reason)+'</p>'+(interactive?'<button type="button" class="rec-tag" data-mark-read="'+rec.slot+'" aria-label="我已读过《'+esc(rec.title)+'》">我已读过</button>':'')+'</div>').join('')+'</div>'+message;
 }
 
+function currentTimeReading() {
+  const key=scopeKey();
+  if(!timeReadingCache.has(key)){
+    const scoped=timeReading(data,key);
+    const fallback=scoped[0].seconds===null?timeHoursFor(data,'overall'):null;
+    const slots=fallback?scoped.map(slot=>({...slot,seconds:sum(fallback.slice(slot.start,slot.end))})):scoped;
+    timeReadingCache.set(key,{slots,overallClock:Boolean(fallback)});
+  }
+  const {slots,overallClock}=timeReadingCache.get(key);
+  const peak=slots.reduce((max,slot)=>(slot.seconds??0)>(max.seconds??0)?slot:max,slots[0]);
+  if(!timeReadingState.has(key)){
+    const best=[...slots].sort((a,b)=>(b.seconds??0)-(a.seconds??0)||b.batches.length-a.batches.length);
+    const selected=(isDemo?slots.find(slot=>slot.id==='dawn'&&slot.batches.length):null)??best.find(slot=>slot.batches.length)??peak;
+    timeReadingState.set(key,{selected:selected.id,batches:new Map()});
+  }
+  const view=timeReadingState.get(key);
+  const active=slots.find(slot=>slot.id===view.selected);
+  const index=view.batches.get(active.id)??0;
+  return {slots,peak,view,active,index,overallClock};
+}
+
+function timeReadingPanel() {
+  const {slots,peak,active,index,overallClock}=currentTimeReading();
+  const total=sum(slots.map(slot=>slot.seconds??0));
+  const span=slot=>pad(slot.start)+':00–'+pad(slot.end)+':00';
+  const hint=total>0?'你的阅读最集中在 <strong>'+span(peak)+'</strong>，占已统计时段阅读时间的 <strong>'+Math.round(100*peak.seconds/total)+'%</strong>。'
+    : slots[0].seconds===null?'微信读书暂未返回此范围的小时统计，仍可以按笔记时间回看。':'此范围没有可展示的分时阅读时长。';
+  const periods=slots.map(slot=>'<button type="button" class="clock-slot" data-clock-slot="'+slot.id+'" aria-pressed="'+(slot===active)+'" aria-controls="time-reading-stories"><b>'+slot.label+'</b><small>'+span(slot)+'</small>'
+    +(total>0?'<i class="clock-meter" aria-hidden="true"><i style="--clock-width:'+(100*slot.seconds/peak.seconds)+'%"></i></i>':'')
+    +'<small class="clock-value">'+(slot.seconds!==null?displayTime(slot.seconds):(slot.batches.length?'有片段':'暂无片段'))+'</small></button>').join('');
+  const stories=active.batches[index]??[];
+  const topics=[...new Set(stories.map(story=>story.category).filter(category=>category!=='未分类'))];
+  const batchLabel=active.batches.length>1?'第 '+(index+1)+' / '+active.batches.length+' 批':'';
+  const header='<header class="clock-detail-head"><div><h3>'+active.label+'的阅读片段</h3>'+(topics.length||batchLabel?'<small>'+esc([...topics,batchLabel].filter(Boolean).join(' · '))+'</small>':'')+'</div>'
+    +(active.batches.length>1?'<button type="button" class="plain" data-clock-next aria-controls="time-reading-stories">换一批</button>':'')+'</header>';
+  const cards=stories.map(story=>{
+    const agentComment=profile.timeStoryComments?.find(row=>row.key===story.key)?.text;
+    const interpretation=agentComment??story.demoComment??localStoryComment(story);
+    const reflection=story.kind==='reflection';
+    return '<article class="clock-story"><h4>《'+esc(story.title)+'》</h4><small>'+esc(story.date)+' · '+active.label+' '+esc(story.time)+' · '+(reflection?'笔记时间':'划线时间')+'</small>'
+      +'<p class="clock-excerpt">'+(reflection?'你在书里写下':'你划下这段')+'：「'+esc(story.excerpt)+'」</p>'
+      +(interpretation?'<p class="clock-interpretation">'+esc(interpretation)+'</p>':'')+'</article>';
+  }).join('');
+  const empty='<p class="muted">这个时段没找到带时间的划线或想法。</p>';
+  const clockNote=overallClock?'<small>时长为微信读书全历史统计；下方片段仍跟随所选时间范围。</small>':'';
+  return panel('时段阅读','<div class="clock-lead"><p>'+hint+'</p>'+clockNote+'</div><div class="clock-slots'+(total>0?'':' no-meter')+'" role="group" aria-label="阅读时段">'+periods+'</div>'+header
+    +'<div class="clock-stories" id="time-reading-stories" aria-live="polite">'+(cards||empty)+'</div>');
+}
+
 function overview(s) {
   const partial=data.coverage.partialBooks?'<small class="notice">类型分布按已核对书目统计</small>':'';
   const missing=!data.coverage.notesComplete?'<small>笔记统计来自已同步的 '+data.coverage.noteBooksLoaded+' 本笔记本。</small>':'';
   return '<div class="head"><div><h1>我的阅读宇宙</h1>'+identity(true,true,true)+'</div>'+scopeControls()+'</div>'
-    +stats(s)+missing+panel('阅读日历',calendar(),'<small>'+scopeText()+'</small>')
+    +stats(s)+missing+panel('阅读日历',calendar(),'<small>'+scopeText()+'</small>')+timeReadingPanel()
     +'<div class="two">'+panel('类型分布',distribution(s,state.categoryMetric,true)+partial,group('category-metric','类型统计方式',categoryModes,state.categoryMetric))+trend()+'</div>'+shelf()
     +panel('阅读画像',profileContent())+panel('推荐阅读',recs(true));
 }
@@ -469,6 +520,13 @@ root.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button)return;
   const d=button.dataset;
+  if(d.clockSlot||d.clockNext!==undefined){
+    const {view,active,index,slots}=currentTimeReading();
+    if(d.clockSlot&&slots.some(slot=>slot.id===d.clockSlot))view.selected=d.clockSlot;
+    else if(d.clockNext!==undefined&&active.batches.length>1)view.batches.set(active.id,(index+1)%active.batches.length);
+    render(d.clockSlot?'[data-clock-slot="'+view.selected+'"]':'[data-clock-next]');
+    return;
+  }
   if(d.markRead!==undefined){
     const selected=activeRecommendations().find(rec=>rec.slot===Number(d.markRead));
     if(!selected)return;

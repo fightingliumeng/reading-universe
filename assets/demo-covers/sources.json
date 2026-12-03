@@ -90,5 +90,13 @@
   "demo-25": {
     "cover": "https://cdn.weread.qq.com/weread/cover/37/cpplatform_vn4beyf3f9gww63zfmxht7/s_cpplatform_vn4beyf3f9gww63zfmxht71776148317.jpg",
     "details": "https://weread.qq.com/book-detail?type=1&v=35532f60813abb52bg016e83"
+  },
+  "demo-communication": {
+    "cover": "https://cdn.weread.qq.com/weread/cover/88/cpplatform_9iwmvppcbjd1kqabdkbe1e/s_cpplatform_9iwmvppcbjd1kqabdkbe1e1685513342.jpg",
+    "details": "https://weread.qq.com/book-detail?type=1&v=b7d32470813ab7e0eg015e3f"
+  },
+  "demo-relationships": {
+    "cover": "https://cdn.weread.qq.com/weread/cover/29/cpplatform_fajupe6tastyjcbfydk4sx/s_cpplatform_fajupe6tastyjcbfydk4sx1722240377.jpg",
+    "details": "https://weread.qq.com/book-detail?type=1&v=16832420813ab90f3g019f92"
   }
 }

@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { applyLocalCategories, bookCategory, completedForWall, day, normalizeCategory, selectRecommendations, shelfState, shelfTimeline, sortCategories, summarize, titleKey } from '../scripts/analytics.mjs';
 import { evidenceForAgent, recommendationsCatalog, validatedProfile } from '../scripts/intelligence.mjs';
-import { shelfProgressPatch } from '../scripts/weread.mjs';
+import { preferTimeHours, shelfProgressPatch } from '../scripts/weread.mjs';
+import { localStoryComment, timeHoursFor, timeReading } from '../scripts/time-reading.mjs';
 import { demoData, demoWithCovers } from '../assets/demo-data.mjs';
 
 const run = promisify(execFile);
@@ -164,4 +165,47 @@ test('the offline demo includes real thumbnails and varied completed genres', as
   const latestYear=String(data.years.at(-1));
   assert.ok(summarize(data,latestYear).categories.length>=12);
   assert.ok(new Set(completedForWall(data,latestYear).books.map(bookCategory)).size>=9);
+});
+
+test('hour bins rotate from the documented 6am origin and preserve period boundaries', ()=>{
+  const source=Array.from({length:24},(_,i)=>i+1);
+  const hours=preferTimeHours(source);
+  assert.deepEqual([hours[0],hours[5],hours[6],hours[23]],[19,24,1,18]);
+  assert.equal(preferTimeHours(source.slice(0,23)),null);
+  assert.equal(preferTimeHours([...source.slice(0,23),null]),null);
+  const data={books:[],generatedAt:'2026-02-02',years:[2026],readHours:{'2026-01':hours,overall:hours},aggregates:{'2026-02':{time:0}}};
+  assert.deepEqual(timeHoursFor(data,'2026'),hours);
+  assert.deepEqual(timeHoursFor(data,'overall'),hours);
+  assert.equal(timeHoursFor(data,'2026-02'),null);
+  assert.equal(timeHoursFor({...data,aggregates:{}},'2026'),null);
+});
+
+test('real notes use creation time, show at most two different books per batch, and omit unsupported interpretations', ()=>{
+  const data=makeData();
+  const current=timeReading(data,'2026-11').find(slot=>slot.id==='dawn');
+  assert.equal(current.batches.length,4);
+  assert.ok(current.batches.every(batch=>batch.length===2));
+  assert.equal(new Set(current.batches.flat().map(story=>story.bookId)).size,8);
+  assert.deepEqual(current.batches[0].map(story=>[story.title,story.time]),[['非暴力沟通','03:08'],['亲密关系','01:46']]);
+  assert.equal(timeReading(data,'2026-10').flatMap(slot=>slot.batches).length,0);
+  const base={source:'weread',generatedAt:'2026-12-03',books:[{id:'one',title:'示例书'}],notes:[
+    {id:'one',date:'2026-11-30',kind:'reflection',text:'日期记录不能用来猜测这段话所属的时段。'},
+    {id:'one',date:'2026-11-30',createdAt:Date.parse('2026-11-30T19:08:00Z')/1000,kind:'reflection',text:'为什么我每次都要等情绪过去才敢说？',demoComment:'不能给真实数据注入模拟解读。'},
+  ]};
+  assert.equal(timeReading(base,'2026-11').flatMap(slot=>slot.batches).length,0);
+  const [book]=timeReading(base,'2026-12').find(slot=>slot.id==='dawn').batches[0];
+  assert.deepEqual([book.date,book.time,book.demoComment],['2026-12-01','03:08',undefined]);
+  assert.match(localStoryComment(book),/可能/);
+  assert.equal(localStoryComment({...book,excerpt:'没有足够线索的摘录'}),'');
+});
+
+test('timed excerpts stay out of default agent evidence and private stories never enter opt-in evidence', ()=>{
+  const data=makeData();
+  const privateBook=data.books.find(book=>book.id==='demo-communication');
+  privateBook.private=true;
+  assert.equal(evidenceForAgent(data).timeStorySamples,undefined);
+  const samples=evidenceForAgent(data,true).timeStorySamples;
+  assert.ok(samples.length>0&&samples.length<=20);
+  assert.ok(samples.every(story=>story.title!=='非暴力沟通'));
+  assert.ok(timeReading(data,'2026-11').some(slot=>slot.batches.flat().some(story=>story.title==='非暴力沟通')));
 });

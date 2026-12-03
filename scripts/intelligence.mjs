@@ -1,4 +1,5 @@
 import { buildEvidence, excludeKnownBooks, shelfState, sortCategories, summarize } from './analytics.mjs';
+import { timeReading } from './time-reading.mjs';
 
 const catalog = [
   ['literature-1','我与地坛','史铁生','文学小说','从日常经验出发，读身体、时间与家庭记忆。'],
@@ -65,8 +66,14 @@ export function evidenceForAgent(data, noteEvidence=false) {
   if(noteEvidence){
     const publicBooks=new Set(ordered.slice(0,15).map(b=>b.id));
     projection.noteSamples=data.notes.filter(n=>publicBooks.has(n.id)).slice(0,24).map(n=>({bookId:n.id,kind:n.kind,text:n.text.slice(0,240)}));
+    projection.timeStorySamples=timeStorySamples(data);
   }
   return projection;
+}
+
+function timeStorySamples(data) {
+  return timeReading(data,'',false).flatMap(slot=>slot.batches.slice(0,2).flatMap(batch=>batch.map(({key,title,category,date,time,kind,excerpt})=>
+    ({key,title,category,date,time,kind,excerpt}))));
 }
 
 const directions = ['兴趣延伸','知识深化','知识拓展'];
@@ -157,5 +164,14 @@ export function validatedProfile(input, data) {
     return {id:row.bookId,category:row.category};
   });
   const mbti=input.mbti&&/^[EI][NS][TF][JP]$/.test(input.mbti)?input.mbti:null;
-  return {source:'agent',title:text(input.title,60),sections,mbti,recommendations,bookSummaries,classifications};
+  const timeStoryComments=[];
+  if(input.timeStoryComments!==undefined){
+    if(!Array.isArray(input.timeStoryComments)||input.timeStoryComments.length>20)throw new Error('时段片段解读须为最多 20 条的数组');
+    const available=new Set(timeStorySamples(data).map(story=>story.key));
+    for(const entry of input.timeStoryComments){
+      if(!entry||!available.delete(entry.key))throw new Error('时段片段解读缺少有效的非私密笔记依据');
+      timeStoryComments.push({key:entry.key,text:text(entry.text,150)});
+    }
+  }
+  return {source:'agent',title:text(input.title,60),sections,mbti,recommendations,bookSummaries,classifications,timeStoryComments};
 }

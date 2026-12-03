@@ -44,6 +44,9 @@ export function gateway(key) {
           continue;
         }
         const json = await response.json().catch(() => null);
+        if (json?.upgrade_info || json?.data?.upgrade_info) {
+          throw Object.assign(new Error('微信读书要求更新 Skill；请更新官方微信读书 Skill 后重试。'),{response:true,upgradeRequired:true});
+        }
         const code = json?.errcode ?? json?.data?.errcode;
         if (!response.ok || !json || code && code !== '0') {
           const suffix = typeof code === 'number' || typeof code === 'string' && /^-?\d+$/.test(code) ? ', code '+code : '';
@@ -73,6 +76,11 @@ function completedIds(payload) {
   return Array.isArray(ids)?[...new Set(ids.map(clean).filter(Boolean))]:null;
 }
 
+export function preferTimeHours(values) {
+  if (!Array.isArray(values) || values.length!==24 || values.some(value=>!Number.isFinite(value)||value<0)) return null;
+  return Array.from({length:24},(_,hour)=>values[(hour+18)%24]);
+}
+
 export function shelfProgressPatch(book,current,detail) {
   const livePercent=percent(current?.progress);
   const reportPercent=percent(detail?.readingProgress);
@@ -97,7 +105,7 @@ export async function recheckUnconfirmedShelf(data,key,log=()=>{}) {
   async function safeRead(endpoint,bookId) {
     try { return await request(endpoint,{bookId}); }
     catch(error) {
-      if(error.rateLimited)throw error;
+      if(error.rateLimited||error.upgradeRequired)throw error;
       return null;
     }
   }
@@ -170,7 +178,11 @@ export async function collect({key, since, bookLimit, noteLimit, name, avatar, n
   const currentMonth = Number(today.slice(5,7));
   const coverage = { partialBooks:true, notesComplete:false, noteBooksLoaded:0, failedReads:0, missingMonths:[], checkedBooks:0, candidateBooks:0 };
   async function optional(api,params) {
-    try { return await request(api,params); } catch { coverage.failedReads++; return null; }
+    try { return await request(api,params); } catch (error) {
+      if(error.upgradeRequired)throw error;
+      coverage.failedReads++;
+      return null;
+    }
   }
   const [shelf,overall,account] = await Promise.all([
     request('/shelf/sync'),optional('/readdata/detail',{mode:'overall',baseTime:0}),optional('/user')
@@ -193,7 +205,12 @@ export async function collect({key, since, bookLimit, noteLimit, name, avatar, n
     });
   }
   shelf.books?.forEach(b=>add(b,true));
-  const daily={}, aggregates={}, monthTimes={}, completedByPeriod={};
+  const daily={}, aggregates={}, monthTimes={}, completedByPeriod={}, readHours={};
+  const addHours=(period,response)=>{
+    const hours=preferTimeHours(response.preferTime);
+    if(hours)readHours[period]=hours;
+  };
+  if(overall)addHours('overall',overall);
   if (overall && day(overall.registTime)?.slice(0,4) >= String(since)) aggregates['']=stats(overall);
   log('正在获取 '+years.length+' 年的微信读书统计');
   const annual = await eachLimited(years,3, async year=>[year,await optional('/readdata/detail',{mode:'annually',baseTime:timestamp(year+'-01-15')})]);
@@ -202,6 +219,7 @@ export async function collect({key, since, bookLimit, noteLimit, name, avatar, n
   for (const [year,response] of annual) {
     if (!response) continue;
     aggregates[year]=stats(response);
+    addHours(year,response);
     const finished=completedIds(response);
     if(finished)completedByPeriod[year]=finished;
     response.readLongest?.forEach(row=>add(row.book));
@@ -211,6 +229,7 @@ export async function collect({key, since, bookLimit, noteLimit, name, avatar, n
   for (const [period,response] of recentMonths) {
     if (!response) { coverage.missingMonths.push(period); continue; }
     aggregates[period]=stats(response);
+    addHours(period,response);
     const finished=completedIds(response);
     if(finished)completedByPeriod[period]=finished;
     response.readLongest?.forEach(row=>add(row.book));
@@ -293,13 +312,19 @@ export async function collect({key, since, bookLimit, noteLimit, name, avatar, n
   coverage.shelfProgressChecked=currentShelf.length;
   coverage.shelfProgressUnavailable=currentShelf.filter(book=>shelfState(book)==='unknown').length;
   const notes=[];
+  function addNote(id,item,kind,text,recordId){
+    const createdAt=item.createTime;
+    const date=day(createdAt);
+    if(!date||!clean(text))return;
+    notes.push({id,date,createdAt,kind,text:clean(text),recordId:clean(recordId),url:link(item.readerLink||item.deepLink)});
+  }
   const noteBooks=[...notebooks].filter(id=>books.has(id)).slice(0,noteLimit);
+  log('正在同步 '+noteBooks.length+' 本书的划线与想法');
   await eachLimited(noteBooks,3,async id=>{
     const highlights=await optional('/book/bookmarklist',{bookId:id});
     if (highlights) {
       for (const item of highlights.updated??[]) {
-        const date=day(item.createTime);
-        if (date && clean(item.markText)) notes.push({id,date,kind:'highlight',text:clean(item.markText),url:link(item.readerLink||item.deepLink)});
+        addNote(id,item,'highlight',item.markText,item.bookmarkId);
       }
     }
     let synckey=0;
@@ -309,8 +334,7 @@ export async function collect({key, since, bookLimit, noteLimit, name, avatar, n
       if (!result) break;
       for (const raw of result.reviews??[]) {
         const item=raw.review??raw;
-        const date=day(item.createTime);
-        if (date && clean(item.content)) notes.push({id,date,kind:'reflection',text:clean(item.content),url:link(item.readerLink||item.deepLink)});
+        addNote(id,item,'reflection',item.content,item.reviewId);
       }
       if (!result.hasMore) {complete=true;break;}
       if (!result.synckey || synckey===result.synckey) break;
@@ -329,5 +353,5 @@ export async function collect({key, since, bookLimit, noteLimit, name, avatar, n
     const previous=sessionMap.get(key);
     sessionMap.set(key,previous&&previous.seconds>session.seconds?previous:session);
   }
-  return {source:'weread',generatedAt:today,years,name:displayName,avatar:displayAvatar,books:outputBooks,daily,monthTimes,aggregates,completedByPeriod,sessions:[...sessionMap.values()],notes,coverage};
+  return {source:'weread',generatedAt:today,years,name:displayName,avatar:displayAvatar,books:outputBooks,daily,monthTimes,aggregates,completedByPeriod,readHours,sessions:[...sessionMap.values()],notes,coverage};
 }
